@@ -1,0 +1,33 @@
+### Flow
+
+1. `curl` hits port 8080 on the EC2 box
+2. `port-forward` tunnels it into the cluster, to the `frontend` Service(NodePort) on port 80
+3. The Service(NodePort) forwards to a frontend pod(FLASK) on port 5000
+4. Flask proxy posts to `http://backend:5001/chat`
+5. Cluster DNS resolves `backend` to the backend Service ClusterIP (resolves ipAddr into backend using CoreDNS)
+6. The Service forwards to whichever backend pod is healthy
+
+### FLASK Proxy
+
+```python
+from flask import Flask, request, jsonify
+import requests
+
+app = Flask(__name__)
+
+# Service name, never a pod IP
+BACKEND_URL = "http://backend:5001/chat"
+
+@app.route("/chat", methods=["POST"])
+def chat():
+    user_message = request.json.get("message", "")
+    backend_response = requests.post(
+        BACKEND_URL,
+        json={"message": user_message},
+        timeout=60
+    )
+    return jsonify(backend_response.json())
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)
+```
